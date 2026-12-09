@@ -32,6 +32,9 @@ const HELP: &[(&str, &str)] = &[
 
 fn prompt() {
     console::colored(Color::Yellow, format_args!("nexos> "));
+    // The prompt has no trailing newline, so announce it now rather than
+    // waiting for Enter. Screen readers hear it as soon as the shell is ready.
+    console::flush_line();
 }
 
 pub fn run() -> ! {
