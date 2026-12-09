@@ -77,6 +77,14 @@ pub fn colored(color: vga::Color, args: fmt::Arguments) {
     });
 }
 
+/// Announce any partially buffered line now (for example a prompt that has no
+/// trailing newline) and drain the queue to serial, without waiting for Enter.
+pub fn flush_line() {
+    crate::cpu::interrupts::without_interrupts(|| {
+        LINE.lock().flush();
+    });
+}
+
 pub fn clear() {
     crate::cpu::interrupts::without_interrupts(|| {
         vga::WRITER.lock().clear();
