@@ -12,6 +12,7 @@
 
 extern crate alloc;
 
+mod a11y;
 mod allocator;
 mod apps;
 // Architecture-specific modules: x86_64 lives in src/*.rs, the 32-bit (i686)
