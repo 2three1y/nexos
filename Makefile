@@ -26,10 +26,9 @@ CARGOFLAGS := --target targets/i686-nexos.json -Zjson-target-spec \
 ISO      := build/nexos-i686.iso
 ISODIR   := build/iso-i686
 QEMU     := qemu-system-i386
-# A small BIOS-only ISO (about 1 MB) with just the GRUB modules NexOS needs,
-# so it loads fast in the browser emulator and fits on anything.
-GRUBFLAGS := --compress=xz --install-modules="multiboot2 normal iso9660 biosdisk" \
-	--modules="multiboot2" --locales= --fonts= --themes=
+# Plain grub-mkrescue, the same call the x86_64 build uses. Passing
+# --install-modules/--compress here made grub-mkrescue fail on biosdisk.mod.
+GRUBFLAGS :=
 else ifeq ($(ARCH),x86_64)
 TARGET   := x86_64-unknown-none
 CARGOFLAGS :=
