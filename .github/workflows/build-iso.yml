@@ -54,9 +54,15 @@ jobs:
 
       - name: Build kernel (x86_64)
         run: |
-          set -euxo pipefail
+          set -o pipefail
           echo "Building kernel..."
-          cargo build --release -p nexos-kernel -v
+          cargo build --release -p nexos-kernel -v 2>&1 | tee kernel_build.log || {
+            echo "## Kernel Build Failed" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            tail -n 100 kernel_build.log >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            exit 1
+          }
 
       - name: Check binaries
         run: |
