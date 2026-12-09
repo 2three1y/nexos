@@ -55,7 +55,8 @@ pub fn drain() {
             if q.head == q.tail {
                 None
             } else {
-                let item = q.items[q.head].take();
+                let idx = q.head;
+                let item = q.items[idx].take();
                 q.head = (q.head + 1) % QUEUE_SIZE;
                 item
             }
