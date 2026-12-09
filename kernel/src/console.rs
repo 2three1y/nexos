@@ -1,16 +1,63 @@
-//! The console: one `print!` that writes to the VGA screen AND the serial port.
-//! Screen and serial always carry the same text (accessibility: a screen
-//! reader on the serial console hears everything that is shown).
+//! The console: one `print!` that writes to the VGA screen and queues every
+//! completed line for accessibility announcements (`a11y`). Serial output for
+//! screen readers comes only from `a11y::drain()`, so each line is spoken once
+//! and never chopped into fragments.
 
-use crate::{serial, vga};
+use crate::{a11y, vga};
 use core::fmt::{self, Write};
+use spin::Mutex;
+
+/// Longest line buffered. Longer output is announced in chunks of this size.
+const LINE_MAX: usize = 120;
+
+struct LineBuf {
+    buf: [u8; LINE_MAX],
+    len: usize,
+}
+
+static LINE: Mutex<LineBuf> = Mutex::new(LineBuf {
+    buf: [0; LINE_MAX],
+    len: 0,
+});
+
+impl LineBuf {
+    /// Announce the buffered text (if any), then drain the queue to serial.
+    fn flush(&mut self) {
+        if self.len > 0 {
+            let text = core::str::from_utf8(&self.buf[..self.len]).unwrap_or("?");
+            a11y::announce(a11y::Priority::Normal, text);
+            self.len = 0;
+        }
+        a11y::drain();
+    }
+
+    fn push(&mut self, b: u8) {
+        if self.len == LINE_MAX {
+            self.flush();
+        }
+        self.buf[self.len] = b;
+        self.len += 1;
+    }
+}
+
+/// Feed screen text into the line buffer. A newline completes a line.
+fn feed(s: &str) {
+    let mut line = LINE.lock();
+    for b in s.bytes() {
+        match b {
+            b'\n' => line.flush(),
+            0x08 => line.len = line.len.saturating_sub(1),
+            _ => line.push(b),
+        }
+    }
+}
 
 struct Mirror;
 
 impl Write for Mirror {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         vga::WRITER.lock().write_str(s)?;
-        serial::write_str(s);
+        feed(s);
         Ok(())
     }
 }
@@ -33,9 +80,20 @@ pub fn colored(color: vga::Color, args: fmt::Arguments) {
 pub fn clear() {
     crate::cpu::interrupts::without_interrupts(|| {
         vga::WRITER.lock().clear();
-        // No ANSI escapes on serial: a screen reader would read them aloud.
-        serial::write_str("\n[screen cleared]\n");
+        LINE.lock().len = 0;
+        // Plain phrase only: no ANSI escapes, so a screen reader reads nothing odd.
+        a11y::announce(a11y::Priority::Normal, "screen cleared");
+        a11y::drain();
     });
+}
+
+/// Panic path only: release console locks a panic may have interrupted.
+///
+/// # Safety
+/// Must only be called from the panic handler, where no other code can run.
+pub unsafe fn force_unlock_for_panic() {
+    LINE.force_unlock();
+    a11y::force_unlock();
 }
 
 #[macro_export]

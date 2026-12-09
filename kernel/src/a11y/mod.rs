@@ -46,7 +46,8 @@ pub fn announce(priority: Priority, text: &str) {
     }
 }
 
-/// Drain queued announcements out to backends. Call from the main shell loop
+/// Drain queued announcements out to backends. Called by the console after
+/// each completed line.
 pub fn drain() {
     loop {
         let next = {
@@ -64,6 +65,14 @@ pub fn drain() {
             None => break,
         }
     }
+}
+
+/// Panic path only: release the queue lock if a panic interrupted it.
+///
+/// # Safety
+/// Must only be called from the panic handler.
+pub unsafe fn force_unlock() {
+    QUEUE_LOCK.force_unlock();
 }
 
 fn backend_serial(a: &Announcement) {

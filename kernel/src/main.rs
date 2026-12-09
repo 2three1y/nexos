@@ -115,11 +115,13 @@ fn panic(info: &PanicInfo) -> ! {
     if PANICKING.swap(true, Ordering::SeqCst) {
         halt_loop();
     }
-    // Avoid deadlocking on a console lock held when the panic hit.
+    // Avoid deadlocking on a console or accessibility lock held when the panic hit.
     unsafe {
         serial::COM1.force_unlock();
         vga::WRITER.force_unlock();
+        console::force_unlock_for_panic();
     }
+    a11y::announce(a11y::Priority::High, "kernel panic");
     console::colored(Color::Yellow, format_args!("\n*** KERNEL PANIC ***\n{}\n", info));
     halt_loop();
 }
