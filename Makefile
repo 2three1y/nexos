@@ -65,7 +65,7 @@ iso: kernel
 	@mkdir -p $(ISODIR)/boot/grub
 	cp $(OUT)/nexos-kernel $(ISODIR)/boot/nexos-kernel.elf
 	cp boot/grub.cfg $(ISODIR)/boot/grub/grub.cfg
-	grub-mkrescue $(GRUBFLAGS) -o $(ISO) $(ISODIR) 2>/dev/null
+	grub-mkrescue $(GRUBFLAGS) -o $(ISO) $(ISODIR)
 	@echo "==> $(ISO) ready"
 
 # Shorthand for the 32-bit ISO.
