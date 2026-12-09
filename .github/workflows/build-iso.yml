@@ -36,7 +36,6 @@ jobs:
           cargo -V
           grub-mkrescue --version
           xorriso --version | head -n 1
-          mformat --version 2>/dev/null || mtools --version 2>/dev/null || true
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -47,11 +46,32 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
 
-      - name: Build x86_64 ISO
+      - name: Build userland (x86_64)
         run: |
           set -euxo pipefail
-          make iso
-          test -s build/nexos.iso
+          echo "Building userland..."
+          cargo build --release -p nexos-userland -v
+
+      - name: Build kernel (x86_64)
+        run: |
+          set -euxo pipefail
+          echo "Building kernel..."
+          cargo build --release -p nexos-kernel -v
+
+      - name: Check binaries
+        run: |
+          set -euxo pipefail
+          echo "Checking binaries..."
+          ls -la target/x86_64-unknown-none/release/
+
+      - name: Assemble and create x86_64 ISO
+        run: |
+          set -euxo pipefail
+          mkdir -p build/iso/boot/grub
+          cp target/x86_64-unknown-none/release/nexos-kernel build/iso/boot/
+          cp boot/grub.cfg build/iso/boot/grub/
+          grub-mkrescue -o build/nexos.iso build/iso
+          ls -la build/nexos.iso
 
       - name: Build i686 ISO
         run: |
