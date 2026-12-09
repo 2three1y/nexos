@@ -10,12 +10,16 @@ jobs:
   build-iso:
     name: Build NexOS ISOs
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install host tools for ISO generation
         run: |
+          set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y grub-pc-bin grub-common xorriso mtools
 
@@ -24,6 +28,15 @@ jobs:
         with:
           components: rust-src, llvm-tools-preview
           targets: x86_64-unknown-none
+
+      - name: Show toolchain versions
+        run: |
+          set -euxo pipefail
+          rustc -Vv
+          cargo -V
+          grub-mkrescue --version
+          xorriso --version | head -n 1
+          mformat --version 2>/dev/null || mtools --version 2>/dev/null || true
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -35,10 +48,16 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
 
       - name: Build x86_64 ISO
-        run: make iso
+        run: |
+          set -euxo pipefail
+          make iso
+          test -s build/nexos.iso
 
       - name: Build i686 ISO
-        run: make ARCH=i686 iso32
+        run: |
+          set -euxo pipefail
+          make ARCH=i686 iso32
+          test -s build/nexos-i686.iso
 
       - name: Upload x86_64 ISO
         uses: actions/upload-artifact@v4
