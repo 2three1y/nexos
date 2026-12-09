@@ -1,0 +1,49 @@
+name: release-iso
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, for example v0.5.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release-iso:
+    name: Build and publish NexOS ISOs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host tools for ISO generation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y grub-pc-bin grub-common xorriso mtools
+
+      - name: Install Rust nightly with rust-src and llvm-tools
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview
+          targets: x86_64-unknown-none
+
+      - name: Build x86_64 ISO
+        run: make iso
+
+      - name: Build i686 ISO
+        run: make ARCH=i686 iso32
+
+      - name: Create release if needed and upload ISOs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "NexOS $TAG" --notes "NexOS $TAG. Download nexos-i686.iso for 32-bit PCs and UTM SE, or nexos.iso for 64-bit x86_64 PCs."
+          fi
+          gh release upload "$TAG" build/nexos.iso build/nexos-i686.iso --clobber
