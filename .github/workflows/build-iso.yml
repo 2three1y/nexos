@@ -79,18 +79,25 @@ jobs:
           grub-mkrescue -o build/nexos.iso build/iso
           ls -la build/nexos.iso
 
-      - name: Build i686 ISO
-        run: |
-          set -euxo pipefail
-          make ARCH=i686 iso32
-          test -s build/nexos-i686.iso
-
       - name: Upload x86_64 ISO
         uses: actions/upload-artifact@v4
         with:
           name: nexos-x86_64-iso
           path: build/nexos.iso
           if-no-files-found: error
+
+      - name: Build i686 ISO
+        run: |
+          set -o pipefail
+          echo "Building i686 ISO..."
+          make ARCH=i686 iso32 2>&1 | tee i686_build.log || {
+            echo "## i686 ISO Build Failed" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            tail -n 150 i686_build.log >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            exit 1
+          }
+          test -s build/nexos-i686.iso
 
       - name: Upload i686 ISO
         uses: actions/upload-artifact@v4
