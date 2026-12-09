@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="What UTM SE is, why NexOS uses it, security notes, and step-by-step setup of NexOS in UTM SE on iPhone or iPad with VoiceOver.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{font:1.05rem/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:46rem;margin:0 auto;padding:1rem;}
+h1{font-size:1.8rem;margin:.5rem 0 .25rem;}
+h2{font-size:1.35rem;margin:2rem 0 .5rem;}
+h3{font-size:1.1rem;margin:1.2rem 0 .3rem;}
+.warn{border:2px solid currentColor;border-radius:8px;padding:.7rem .9rem;margin:1rem 0;}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header>
+  <p><a href="../../">NexOS Web home</a></p>
+  <h1>Run NexOS in UTM SE with VoiceOver</h1>
+  <p>A guide for iPhone and iPad users who want to try NexOS with a screen reader.</p>
+</header>
+
+<main id="main">
+
+  <section aria-labelledby="what-h">
+    <h2 id="what-h">What NexOS is</h2>
+    <p>NexOS is an accessible, lightweight operating system kernel written in Rust, for x86_64 and 32-bit i686 PCs. It boots with GRUB, starts a keyboard-only shell called nexos, and includes the NexSpeak accessibility layer. Everything printed to the screen is also sent to the serial port, so the whole system can be used from a terminal and read by a screen reader.</p>
+    <p>NexOS is a hobby project under the MIT license. Source code is on <a href="https://github.com/2three1y/nexos">GitHub</a>.</p>
+  </section>
+
+  <section aria-labelledby="utm-h">
+    <h2 id="utm-h">What UTM SE is, and why we use it</h2>
+    <p>UTM SE is a retro PC and operating system emulator for iPhone and iPad. It is built on QEMU, a widely used open source emulator, and it is distributed on the <a href="https://apps.apple.com/gb/app/utm-se-retro-pc-emulator/id1564628856">App Store</a>. It needs no jailbreak and no sideloading.</p>
+    <p>UTM SE is an emulator, not a remote machine and not native execution. It runs the NexOS ISO as a virtual PC on your device, which is why it can be slower than a real computer. Community reports say the App Store version runs without JIT, which makes emulation slower.</p>
+    <p>We chose it for two reasons:</p>
+    <ul>
+      <li>It runs a bare-metal x86 or i686 operating system image on an iPhone or iPad from the App Store, with no jailbreak and no sideloading.</li>
+      <li>Its serial console is a plain text terminal. NexOS writes its output to that serial port, so VoiceOver can read the text aloud and you can type commands back. This avoids the graphical screen, which VoiceOver cannot read.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="get-h">
+    <h2 id="get-h">Get NexOS</h2>
+    <ul>
+      <li>Install UTM SE from the <a href="https://apps.apple.com/gb/app/utm-se-retro-pc-emulator/id1564628856">App Store</a>.</li>
+      <li>Download the 32-bit ISO, about 1 MB, from the <a href="../../real/nexos-i686.iso">NexOS Web files</a>. This is the ISO we recommend for UTM SE.</li>
+      <li>Once a release is published, the ISOs will also be on the <a href="https://github.com/2three1y/nexos/releases">NexOS releases page</a>, as nexos-i686.iso and nexos.iso.</li>
+    </ul>
+    <p>Download only from these links or from the NexOS repository on GitHub.</p>
+  </section>
+
+  <section aria-labelledby="security-h">
+    <h2 id="security-h">Security notes</h2>
+    <p>UTM SE is a separate app on your device, so the emulated system runs inside it and does not get direct access to the rest of your phone. We have not checked the exact sandbox details for the App Store version.</p>
+    <p class="warn"><strong>Warning:</strong> Running third-party or experimental OS images inside virtual machines carries risk. Make sure you only load ISOs from trusted builds, as any untrusted code in an emulated environment or exposed serial stream could behave unexpectedly or compromise emulated session state.</p>
+  </section>
+
+  <section aria-labelledby="setup-h">
+    <h2 id="setup-h">Set up NexOS in UTM SE</h2>
+    <p>These steps use VoiceOver. Menu names can differ a little between UTM SE versions, so look for the closest match.</p>
+    <ol>
+      <li>
+        <h3 id="s1">Create a virtual machine</h3>
+        <p>Open UTM SE. In the Browse tab, tap Create VM. Choose Emulate, then choose Other. If you are asked for an ISO now, skip it and add it in the next steps.</p>
+      </li>
+      <li>
+        <h3 id="s2">Set the architecture</h3>
+        <p>For nexos-i686.iso, choose x86 (i386). For nexos.iso, choose x86_64. Start with the 32-bit ISO, because it is smaller and boots faster on a phone.</p>
+      </li>
+      <li>
+        <h3 id="s3">Set up the serial terminal</h3>
+        <p>Turn off the graphical display, or set the display to None. Then open the serial settings and set the serial device to Built-in Terminal, with the target set to Automatic. The serial settings are 115200 baud, 8 data bits, no parity, 1 stop bit, written 115200 8N1.</p>
+      </li>
+      <li>
+        <h3 id="s4">Mount the NexOS ISO</h3>
+        <p>In the virtual machine settings, open the CD or DVD drive and choose the NexOS ISO file you downloaded. Save the settings.</p>
+      </li>
+      <li>
+        <h3 id="s5">Boot and read the serial output</h3>
+        <p>Start the virtual machine. A terminal window opens with the serial output. VoiceOver reads new lines as they arrive. Wait for the nexos prompt, then type a command and press Return. Type help to see the list of commands. Type q to leave an app, and type reboot to restart NexOS.</p>
+      </li>
+    </ol>
+
+    <h3 id="trouble-h">If something does not work</h3>
+    <ul>
+      <li>If the terminal stays blank, check that the serial device is set to Built-in Terminal and the speed is 115200.</li>
+      <li>If the virtual machine does not start, check that the architecture matches the ISO you chose.</li>
+      <li>If you hear no sound, that is normal. Sound is optional, and type mute to turn off all sound.</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <p><a href="../../">NexOS Web</a> · <a href="https://github.com/2three1y/nexos">Source on GitHub</a></p>
+</footer>
+</body>
+</html>
