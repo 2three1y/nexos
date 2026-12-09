@@ -1,0 +1,55 @@
+name: build-iso
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-iso:
+    name: Build NexOS ISOs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host tools for ISO generation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y grub-pc-bin grub-common xorriso mtools
+
+      - name: Install Rust nightly with rust-src and llvm-tools
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview
+          targets: x86_64-unknown-none
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Build x86_64 ISO
+        run: make iso
+
+      - name: Build i686 ISO
+        run: make ARCH=i686 iso32
+
+      - name: Upload x86_64 ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexos-x86_64-iso
+          path: build/nexos.iso
+          if-no-files-found: error
+
+      - name: Upload i686 ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexos-i686-iso
+          path: build/nexos-i686.iso
+          if-no-files-found: error
