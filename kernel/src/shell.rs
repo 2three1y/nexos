@@ -61,6 +61,8 @@ pub fn run() -> ! {
             }
             _ => {}
         }
+        // Flush queued accessibility announcements to the serial backend.
+        crate::a11y::drain();
     }
 }
 
