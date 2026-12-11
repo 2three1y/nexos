@@ -28,6 +28,9 @@ const HELP: &[(&str, &str)] = &[
     ("theme dark|light", "high-contrast colour theme"),
     ("int3", "fire a breakpoint exception (handled, then resumes)"),
     ("reboot", "restart the machine"),
+    ("update", "check for a NexOS update (also: u, /update)"),
+    ("info", "update release notes (also: /info)"),
+    ("retry", "check for updates again (also: /retry)"),
 ];
 
 fn prompt() {
@@ -41,35 +44,73 @@ pub fn run() -> ! {
     println!("NexOS shell ready. Type 'help' for commands.");
     println!("Type home for your apps, or store for the App Store.");
     let mut line = String::new();
+    let mut esc: u8 = 0;
     prompt();
     loop {
         let b = input::read_key();
-        match b {
-            b'\n' => {
-                println!();
-                execute(line.trim());
-                line.clear();
-                prompt();
-            }
-            0x08 => {
-                if line.pop().is_some() {
-                    print!("\x08");
+        if !in_escape(&mut esc, b) {
+            match b {
+                b'\n' => {
+                    println!();
+                    execute(line.trim());
+                    line.clear();
+                    prompt();
                 }
-            }
-            0x20..=0x7e => {
-                if line.len() < 200 {
-                    line.push(b as char);
-                    print!("{}", b as char);
+                0x08 => {
+                    if line.pop().is_some() {
+                        print!("\x08");
+                    }
                 }
+                0x20..=0x7e => {
+                    if line.len() < 200 {
+                        line.push(b as char);
+                        print!("{}", b as char);
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
         // Flush queued accessibility announcements to the serial backend.
         crate::a11y::drain();
     }
 }
 
+/// Track ANSI escape sequences such as arrow keys (ESC [ A, ESC O A). Their
+/// bytes are dropped instead of being typed into the command line. Returns
+/// true when the byte belongs to a sequence.
+fn in_escape(state: &mut u8, b: u8) -> bool {
+    match *state {
+        0 => {
+            if b == 0x1b {
+                *state = 1;
+                true
+            } else {
+                false
+            }
+        }
+        1 => {
+            // ESC followed by anything else is a lone Escape key: keep that byte.
+            if b == b'[' || b == b'O' {
+                *state = 2;
+                true
+            } else {
+                *state = 0;
+                false
+            }
+        }
+        _ => {
+            // Parameter bytes continue the sequence; a final byte ends it.
+            if (0x40..=0x7e).contains(&b) {
+                *state = 0;
+            }
+            true
+        }
+    }
+}
+
 fn execute(line: &str) {
+    // A leading slash is optional: "/update" and "update" do the same thing.
+    let line = line.strip_prefix('/').unwrap_or(line).trim();
     if line.is_empty() {
         return;
     }
@@ -91,6 +132,7 @@ fn execute(line: &str) {
             println!("This build: {}. NexOS builds for x86_64 and 32-bit i686.", crate::cpu::ARCH);
             println!("NexOS is both the operating system and its kernel.");
             println!("Accessible by design: keyboard-only, high contrast, serial mirror.");
+            println!("Updates: type u or /update to check for a new version.");
         }
         "uptime" => {
             let ms = timer::uptime_ms();
@@ -149,6 +191,9 @@ fn execute(line: &str) {
                 println!("run: no app named '{}'. Type apps for your apps, or store list.", name);
             }
         }
+        "update" | "u" => crate::update::update(),
+        "info" => crate::update::info(),
+        "retry" => crate::update::check_and_offer(),
         "beep" => timer::boot_chime(),
         "mute" => {
             let now = !timer::MUTED.load(Ordering::Relaxed);
