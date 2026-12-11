@@ -6,7 +6,8 @@
   const statusEl = $("status"), log = $("log"), cmd = $("cmd"), live = $("live");
   const soundBox = $("sound"), vol = $("vol"), volOut = $("vol-out");
   const PROMPT = "nexos> ";
-  let emulator = null, ready = false;
+  const NOT_READY_MSG = "NexOS is still booting, command not sent. Please wait.";
+  let emulator = null, ready = false, failed = false;
 
   function setStatus(text) { if (statusEl.textContent !== text) statusEl.textContent = text; }
 
@@ -14,9 +15,9 @@
   // Bytes are gathered and shown one block per command (when NexOS prints its
   // prompt, or after a short pause), so a screen reader hears each reply once.
   let pending = "", flushTimer = 0, afterPrompt = false;
-  function addEntry(text, withPrompt) {
+  function addEntry(text, withPrompt, kind) {
     const pre = document.createElement("pre");
-    pre.className = "entry";
+    pre.className = kind ? "entry " + kind : "entry";
     if (withPrompt) {
       const p = document.createElement("span");
       p.className = "prompt"; p.setAttribute("aria-hidden", "true"); p.textContent = PROMPT;
@@ -26,6 +27,22 @@
     log.appendChild(pre);
     while (log.childElementCount > 300) log.firstElementChild.remove();
     log.scrollTop = log.scrollHeight;
+  }
+  // A message from the page itself (not from NexOS): goes to the status line
+  // and into the console log, so it is read aloud and stays in the history.
+  let lastNotice = { t: -1e9, text: "" };
+  function notice(text, isError) {
+    setStatus(text);
+    const now = performance.now();
+    if (text === lastNotice.text && now - lastNotice.t < 1500) return;
+    lastNotice = { t: now, text: text };
+    addEntry(text, false, isError ? "notice error" : "notice");
+  }
+  function showError(text) {
+    failed = true;
+    clearTimeout(bootTimer);
+    log.setAttribute("aria-busy", "false");
+    notice(text, true);
   }
   function clean(s) {
     s = s.replace(/\r/g, "");
@@ -47,7 +64,11 @@
     if (text.trim()) addEntry(text, afterPrompt);
     if (endsWithPrompt) {
       afterPrompt = true;
-      if (!ready) { ready = true; setStatus("Ready. NexOS is waiting for a command."); log.setAttribute("aria-busy", "false"); }
+      if (!ready) {
+        ready = true; clearTimeout(bootTimer);
+        setStatus("Ready. NexOS is waiting for a command.");
+        log.setAttribute("aria-busy", "false");
+      }
     } else if (text.trim()) {
       afterPrompt = false;
     }
@@ -60,10 +81,16 @@
   }
 
   // ---------- typing into serial ----------
+  // Returns false (and sends nothing) while NexOS is not ready yet.
   function send(text) {
-    if (!emulator) return;
+    if (!emulator || !ready) return false;
     unlockAudio();
     emulator.serial0_send(text);
+    return true;
+  }
+  function notBooting() {
+    if (failed) return;
+    notice(NOT_READY_MSG, false);
   }
   // Enter sends the line. Braille displays (VoiceOver on iOS and macOS) don't
   // always deliver Enter as a normal key press or a form submit: it may come as
@@ -85,6 +112,12 @@
     // later finds the box already emptied by the first: that's one press, not two.
     // New text in the box means a new command, so it always goes.
     if (src !== lastLine.src && now - lastLine.t < 300 && !cmd.value) return false;
+    // Not ready yet: keep the typed text in the box so nothing is lost, and say so.
+    if (!ready) {
+      notBooting();
+      if (document.activeElement !== cmd) cmd.focus();
+      return false;
+    }
     lastLine = { t: now, src };
     if (live.checked) { send("\r"); cmd.value = ""; }
     else { send(cmd.value + "\r"); cmd.value = ""; }
@@ -103,6 +136,8 @@
       return;
     }
     if (!live.checked) return;
+    // While booting, live keys stay in the box (not sent) so they are not lost.
+    if (!ready) { if (!failed && !e.repeat) notBooting(); return; }
     let k = null;
     if (e.key === "Backspace") k = "\b";
     else if (e.key === "Escape") k = "\x1b";
@@ -118,7 +153,7 @@
   cmd.addEventListener("beforeinput", (e) => {
     if (LINE_TYPES[e.inputType] || (e.inputType === "insertText" && hasNL(e.data))) {
       if (e.cancelable) e.preventDefault();
-      if (e.inputType === "insertText" && e.data && !live.checked) {
+      if (e.inputType === "insertText" && e.data && (!live.checked || !ready)) {
         const before = stripNL(e.data.split(/[\r\n]/)[0]);
         if (before) cmd.value += before;
       }
@@ -131,7 +166,9 @@
     }
   });
   document.querySelectorAll("button[data-key]").forEach((btn) => {
-    btn.addEventListener("click", () => send(btn.dataset.key));
+    btn.addEventListener("click", () => {
+      if (!send(btn.dataset.key)) notBooting();
+    });
   });
 
   // ---------- PC speaker -> Web Audio ----------
@@ -190,25 +227,39 @@
 
   // ---------- boot ----------
   if (typeof WebAssembly !== "object" || typeof V86 !== "function") {
-    setStatus("Sorry, this browser can't run the emulator (it needs WebAssembly).");
+    showError("Sorry, this browser can't run the emulator (it needs WebAssembly). Try a current browser.");
     return;
   }
   log.setAttribute("aria-busy", "true");
   setStatus("Booting NexOS…");
-  emulator = new V86({
-    wasm_path: "v86/v86.wasm",
-    memory_size: 64 * 1024 * 1024,
-    vga_memory_size: 2 * 1024 * 1024,
-    bios: { url: "v86/seabios.bin" },
-    vga_bios: { url: "v86/vgabios.bin" },
-    cdrom: { url: "nexos-i686.iso" },
-    screen_container: screen,
-    autostart: true,
-    disable_keyboard: true,
-    disable_mouse: true,
-    disable_speaker: true,
-  });
+  // If the first prompt is slow to appear, say so once (typing still works: it is kept and sent when ready).
+  const bootTimer = setTimeout(() => {
+    if (!ready && !failed) notice("NexOS is taking longer than usual to start. You can keep typing; commands are sent once it is ready.", false);
+  }, 60000);
+  try {
+    emulator = new V86({
+      wasm_path: "v86/v86.wasm",
+      memory_size: 64 * 1024 * 1024,
+      vga_memory_size: 2 * 1024 * 1024,
+      bios: { url: "v86/seabios.bin" },
+      vga_bios: { url: "v86/vgabios.bin" },
+      cdrom: { url: "nexos-i686.iso" },
+      screen_container: screen,
+      autostart: true,
+      disable_keyboard: true,
+      disable_mouse: true,
+      disable_speaker: true,
+    });
+  } catch (err) {
+    showError("NexOS could not start the emulator: " + (err && err.message ? err.message : "unknown error") + ". Reload the page to try again.");
+    return;
+  }
   emulator.add_listener("serial0-output-byte", onSerialByte);
+  // v86 reports a failed download of the BIOS, the VGA BIOS, or the NexOS ISO here.
+  emulator.add_listener("download-error", (e) => {
+    const what = e && e.url ? String(e.url).split("/").pop() : "a boot file";
+    showError("NexOS could not load " + what + ". Check your connection, then reload the page to try again.");
+  });
   emulator.add_listener("pcspeaker-enable", () => { spkOn = true; applySpeaker(); });
   emulator.add_listener("pcspeaker-disable", () => { spkOn = false; applySpeaker(); });
   emulator.add_listener("pcspeaker-update", (d) => { spkFreq = d[0] === 3 && d[1] > 0 ? 1193182 / d[1] : 0; applySpeaker(); });
