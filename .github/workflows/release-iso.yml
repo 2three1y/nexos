@@ -47,3 +47,28 @@ jobs:
             gh release create "$TAG" --title "NexOS $TAG" --notes "NexOS $TAG. Download nexos-i686.iso for 32-bit PCs and UTM SE, or nexos.iso for 64-bit x86_64 PCs."
           fi
           gh release upload "$TAG" build/nexos.iso build/nexos-i686.iso --clobber
+
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+          fetch-depth: 1
+
+      - name: Publish i686 ISO to gh-pages /real
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p pages/real
+          cp build/nexos-i686.iso pages/real/nexos-i686.iso
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add real/nexos-i686.iso
+          if git diff --cached --quiet; then
+            echo "real/nexos-i686.iso is already up to date on gh-pages"
+            exit 0
+          fi
+          git commit -m "Publish nexos-i686.iso from $TAG to /real"
+          git push origin HEAD:gh-pages
