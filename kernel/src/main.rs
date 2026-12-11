@@ -34,6 +34,7 @@ mod shell;
 #[cfg_attr(target_arch = "x86", path = "i686/syscall.rs")]
 mod syscall;
 mod timer;
+mod update;
 mod user;
 mod vga;
 

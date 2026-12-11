@@ -14,7 +14,11 @@ pub fn init() {
     COM1.lock().init(); // also enables the "data received" interrupt
 }
 
-/// Write raw text to serial, translating `\n` to `\r\n` for terminals.
+/// Write text to serial as clean ASCII for terminals (Braille displays included).
+/// `\n` becomes `\r\n`; tab becomes a space; backspace is sent as BS SP BS;
+/// any other byte outside printable ASCII becomes '?' so no UTF-8 or stray
+/// control codes reach the terminal. send_raw waits for the transmit register,
+/// so each byte has left the UART before this returns.
 pub fn write_str(s: &str) {
     let mut port = COM1.lock();
     for b in s.bytes() {
@@ -23,12 +27,14 @@ pub fn write_str(s: &str) {
                 port.send_raw(b'\r');
                 port.send_raw(b'\n');
             }
+            b'\t' => port.send_raw(b' '),
             0x08 => {
                 port.send_raw(0x08);
                 port.send_raw(b' ');
                 port.send_raw(0x08);
             }
-            _ => port.send_raw(b),
+            0x20..=0x7e => port.send_raw(b),
+            _ => port.send_raw(b'?'),
         }
     }
 }
